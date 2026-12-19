@@ -1,0 +1,44 @@
+const coins=['BTC','ETH','SOL','LTC','BCH','AVAX'],tickers=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA','AMD','SPY'];
+const day=t=>new Date(t).toISOString().slice(0,10);
+async function raw(url,headers={}){
+ const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw Error('Provider unavailable');return r.json()
+}
+async function market(crypto,hist,env){
+ let set=crypto?coins:tickers, quotes={},open=true,bars={},today=day(Date.now());
+ if(crypto){
+   await Promise.all(coins.map(async t=>{
+     const pair=(t==='BTC'?'XBT':t)+'USD',url='https://api.kraken.com/0/public/'+(hist?'OHLC?interval=1440&':'Spread?')+'pair='+pair;
+     let r=await raw(url),rows=Object.values(r.result).find(Array.isArray);
+     if(hist)bars[t]=Object.fromEntries(rows.slice(-170).map(b=>[day(+b[0]*1000),[+b[1],+b[4]]]));
+     else {const [time,bid,ask]=rows.at(-1);quotes[t]={time:time*1000,bid:+bid,ask:+ask}}
+   }))
+ }else{
+   const auth={'APCA-API-KEY-ID':env.APCA_API_KEY_ID,'APCA-API-SECRET-KEY':env.APCA_API_SECRET_KEY};
+   if(!auth['APCA-API-KEY-ID']||!auth['APCA-API-SECRET-KEY'])return {error:'setup'};
+   const root='https://data.alpaca.markets/v2/stocks/',q='?feed=iex&symbols='+set.join(',');
+   if(hist){
+     const r=await raw(root+'bars'+q+'&timeframe=1Day&adjustment=split&limit=10000&start='+day(Date.now()-86400000*270),auth);
+     for(let t of set)bars[t]=Object.fromEntries(r.bars[t].map(b=>[b.t.slice(0,10),[b.o,b.c]]))
+   }else{
+     const [clock,r]=await Promise.all([raw('https://paper-api.alpaca.markets/v2/clock',auth),raw(root+'quotes/latest'+q,auth)]);
+     open=clock.is_open===true;
+     for(let t of set){let b=r.quotes[t];if(!b)throw Error();quotes[t]={bid:b.bp,ask:b.ap,time:Date.parse(b.t)}}
+   }
+ }
+ if(!hist)return {quotes,open,now:Date.now()};
+ const dates=Object.keys(bars[set[0]]).sort().filter(d=>d<today&&set.every(t=>bars[t][d]?.every(v=>Number.isFinite(v)&&v>0))).slice(-160);
+ if(dates.length<60||Date.now()-Date.parse(dates.at(-1))>6*86400000)throw Error();
+ return {dates,stocks:Object.fromEntries(set.map(t=>[t,dates.map(d=>bars[t][d])]))}
+}
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','private, no-store');
+ const {asset,kind}=req.query;
+ if(req.method!=='GET'||!['stocks','crypto'].includes(asset)||!['history','quotes'].includes(kind))return res.status(400).json({error:'bad-request'});
+ if(asset==='stocks'){
+   if(!process.env.APCA_API_KEY_ID||!process.env.APCA_API_SECRET_KEY||!process.env.STRATA_ACCESS_CODE)return res.json({error:'setup'});
+   if(req.headers['x-strata-access']!==process.env.STRATA_ACCESS_CODE)return res.status(401).json({error:'locked'});
+ }
+ try{return res.json(await market(asset==='crypto',kind==='history',process.env))}
+ catch{return res.status(503).json({error:'unavailable'})}
+}
