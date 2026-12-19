@@ -78,3 +78,27 @@ test('only complete contiguous candles feed the walk-forward models',()=>{
  assert.throws(()=>parseBars(response,t+40*minute),/late/);
  bars[10][0]++;assert.throws(()=>parseBars(response,t),/invalid/)
 });
+
+import {mood,reducedRisk,parseSentiment} from '../lib/sentiment.js';
+test('Bitcoin mood dampens sizing, never increases it, and fails conservatively',async()=>{
+ const body={data:[{timestamp:t/1000,value:'50'}]};
+ const normal=parseSentiment(body,t);
+ assert.equal(reducedRisk(normal),false);
+ assert(reducedRisk({value:20}));assert(reducedRisk({value:80}));
+ assert.equal(await mood(normal,t+minute,miss),normal);
+ assert.equal(await mood(normal,t+36*60*minute,miss),null);
+ assert.throws(()=>parseSentiment(body,t-minute));
+ assert.throws(()=>parseSentiment({data:[{timestamp:t/1000,value:101}]},t));
+ const book=read=>scan3(create3(),quotes(t),t,{},pass,async()=>read);
+ const a=await book(normal),b=await book({value:85}),c=await book(null);
+ assert.equal(a.events[0].value,2*b.events[0].value);
+ assert.equal(b.events[0].value,c.events[0].value)
+});
+test('duplicate tickers and sparse market breadth cannot cause spurious entries',async()=>{
+ const feed=quotes(t);feed.data[1].symbol=feed.data[2].symbol;
+ const a=await scan3(create3(),feed,t,{},pass);
+ assert(!a.positions['2']&&!a.positions['3']);
+ for(const c of feed.data.slice(15))c.volume24=0;
+ const b=await scan3(create3(),feed,t,{},pass);
+ assert.equal(b.trades,0);assert(b.note.includes('breadth'))
+});
