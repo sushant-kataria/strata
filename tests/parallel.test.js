@@ -102,3 +102,17 @@ test('duplicate tickers and sparse market breadth cannot cause spurious entries'
  const b=await scan3(create3(),feed,t,{},pass);
  assert.equal(b.trades,0);assert(b.note.includes('breadth'))
 });
+
+test('market-time cutoff ignores completed candles newer than the executable quote',async()=>{
+ const bars=Array.from({length:300},(_,i)=>[t/1000+(i-299)*900,100,101,99,100,100,300,12]);
+ const data={result:{BTCUSD:bars}},at=t-2*minute;
+ assert.equal(parseBars(data,at).at(-1)[0]*1000,t-30*minute);
+ bars.at(-2)[4]=999;
+ assert.equal(parseBars(data,at).at(-1)[4],100);
+ bars.at(-3)[7]=0;
+ assert.throws(()=>parseBars(data,at),/inactive/);
+ const observations=[];
+ await scan3(create3(),quotes(at),t,{},async(_,cutoff)=>{observations.push(cutoff);return pass()},
+  async(_,cutoff)=>{observations.push(cutoff);return null});
+ assert.equal(observations.length,7);assert(observations.every(x=>x===at));
+});
