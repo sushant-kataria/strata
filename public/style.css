@@ -40,3 +40,4 @@ dialog{color:var(--ink);border:none;border-radius:24px;box-shadow:0 20px 100px #
 @media(max-width:550px){.autoLink{font-size:12px;padding:7px 9px}.bar .group:has(.autoLink) .pill svg:first-child{display:none}.bar .group:has(.autoLink){gap:5px}.bar .group:has(.autoLink) .pill{padding-inline:7px;gap:3px}.bar:has(.autoLink){gap:3px}.bar:has(.autoLink) .nav button{padding:0}}
 @media(max-width:390px){.bar:has(.autoLink) .brand{font-size:19px}.bar:has(.autoLink) .brand svg{width:24px}.bar:has(.autoLink) .avatar{width:30px;height:30px}.autoLink i{display:none}.autoLink{padding:7px}.bar:has(.autoLink) .pill svg{display:none}}
 @media(max-width:350px){.bar:has(.autoLink) .brand{font-size:0}}
+.compareLink{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:13px 18px;border-radius:15px;margin-bottom:16px;color:var(--gray);font-size:14px;text-decoration:none;background:#3875ff0d}.compareLink b{color:var(--blue);font-weight:600}
