@@ -41,6 +41,7 @@ for(const cc of [false,true]) for(const seed of [false,true]) {
  });
 }
 test('No credentials disables personal stock feed',async()=>{
+ for(const key of ['APCA_API_KEY_ID','APCA_API_SECRET_KEY','STRATA_ACCESS_CODE'])delete process.env[key];
  let body;
  await handler({query:{asset:'stocks',kind:'quotes'},method:'GET',headers:{}},{setHeader(){},json(x){body=x}});
  assert.equal(body.error,'setup')

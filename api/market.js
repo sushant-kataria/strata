@@ -2,7 +2,8 @@ const coins=['BTC','ETH','SOL','LTC','BCH','AVAX'],tickers=['NVDA','AAPL','MSFT'
 const day=t=>new Date(t).toISOString().slice(0,10);
 async function raw(url,headers={}){
  const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error('Provider unavailable');return r.json()
+ if(!r.ok)throw Error(r.status===401||r.status===403?'credentials':'unavailable');
+ return r.json()
 }
 async function market(crypto,hist,env){
  let set=crypto?coins:tickers, quotes={},open=true,bars={},today=day(Date.now());
@@ -22,7 +23,9 @@ async function market(crypto,hist,env){
      for(let t of set)bars[t]=Object.fromEntries(r.bars[t].map(b=>[b.t.slice(0,10),[b.o,b.c]]))
    }else{
      const [clock,r]=await Promise.all([raw('https://paper-api.alpaca.markets/v2/clock',auth),raw(root+'quotes/latest'+q,auth)]);
-     open=clock.is_open===true;
+     if(typeof clock.is_open!=='boolean')throw Error('unavailable');
+     open=clock.is_open;
+     if(!open)return {open:false,nextOpen:Date.parse(clock.next_open)||null,now:Date.now()};
      for(let t of set){let b=r.quotes[t];if(!b)throw Error();quotes[t]={bid:b.bp,ask:b.ap,time:Date.parse(b.t)}}
    }
  }
@@ -40,5 +43,5 @@ export default async function handler(req,res){
    if(req.headers['x-strata-access']!==process.env.STRATA_ACCESS_CODE)return res.status(401).json({error:'locked'});
  }
  try{return res.json(await market(asset==='crypto',kind==='history',process.env))}
- catch{return res.status(503).json({error:'unavailable'})}
+ catch(err){return res.status(503).json({error:asset==='stocks'&&err.message==='credentials'?'credentials':'unavailable'})}
 }

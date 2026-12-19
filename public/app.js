@@ -36,7 +36,7 @@ function save(){try{localStorage.setItem(key(),JSON.stringify(s))}catch{tell('St
 function tell(m){clearTimeout(notice);$('toast').textContent=m;$('toast').hidden=false;notice=setTimeout(()=>$('toast').hidden=true,3500)}
 function stop(){clearTimeout(timer);running=false}
 function sheet(title,body){stop();if($('go'))$('go').innerHTML=runButton();modal.innerHTML=`<div class="between top"><h2>${title}</h2>${btn('close',icon('close',21),'icon','Close')}</div><div class="modal">${body}</div>`;if(!modal.open)modal.showModal();modal.scrollTop=0}
-function switchReplay(c){stop();session++;current=null;clearTimeout(feedTick);switchData(c);s=saved()||fresh();range='All';tab='Overview';save();render()}
+function switchReplay(c){stop();access='';session++;current=null;clearTimeout(feedTick);switchData(c);s=saved()||fresh();range='All';tab='Overview';save();render()}
 const isEnd=()=>!live&&s.i===data.dates.length-1;
 const source=()=>coins?'Kraken':'Alpaca IEX';
 const marketName=()=>coins?'Crypto':'US stocks';
@@ -170,22 +170,34 @@ async function connect(c){
  sheet('Checking '+(c?'Kraken':'Alpaca IEX'),'<p>Checking market hours, bid and ask prices, and quote times…</p>');
  try{
    let q=await fetchFeed(c,false);if(id!==session||!modal.open)return;
+   if(!q.open && !c){
+     const history=await fetchFeed(false,true);
+     if(id!==session||!modal.open)return;
+     const next=q.nextOpen?new Date(q.nextOpen).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):'Not available';
+     const closes=Object.keys(archive.stocks).map(t=>detail(t,money(history.stocks[t].at(-1)[1]))).join('');
+     sheet('US market closed','<div class="box"><h3>Alpaca IEX connected</h3><p>Paper credentials verified. Live trading decisions are paused until the market reopens.</p></div><div class="space">'+detail('Next open',next)+'</div><h3 class="space">IEX closes · '+fmt(history.dates.at(-1))+'</h3><p class="fine">Last available completed daily bars from IEX. These are not live quotes.</p>'+closes+btn('feed:0','Check again','btn primary wide space')+btn('pick:0','Use historical replay','btn wide space'));
+     return
+   }
    if(!q.open)throw Error('closed');
    if(!liveValid(q,c,Date.now()))throw Error('stale');
    let d=await fetchFeed(c,true);if(id!==session||!modal.open)return;
    if(!liveValid(q,c,Date.now()))throw Error('stale');
    d.dates.push(new Date(q.now).toISOString().slice(0,10));
    for(let [t,arr] of Object.entries(d.stocks)){let m=(q.quotes[t].bid+q.quotes[t].ask)/2;arr.push([m,m])}
-   switchData(c,d);current=q;s=saved()||fresh(100000,false,d.dates.length-1);s.i=d.dates.length-1;s.auto=false;
+   if(c)access='';switchData(c,d);current=q;s=saved()||fresh(100000,false,d.dates.length-1);s.i=d.dates.length-1;s.auto=false;
    s.start=s.start||s.points[0].day;tab='Overview';range='All';modal.close();updateLive(q)
  }catch(e){
    if(id!==session||!modal.open)return;
+   if(e.message==='credentials'){
+     sheet('Check Alpaca credentials','<p>Alpaca denied access to the market clock or IEX data. Verify the paper keys and data access in the Alpaca dashboard, then update your server credentials and redeploy.</p>'+btn('feed:0','Try again','btn primary wide space')+btn('pick:0','Use historical replay','btn wide space'));return
+   }
    if(e.message==='locked'){
-    sheet('Private US feed','<form id="unlock"><label>Deployment access code<input type="password" name="code" autocomplete="off" required></label><p class="fine">Only enter your Strata access code here. Never enter a broker key.</p><button class="btn primary wide space">Connect</button></form>');
+    const denied=Boolean(access);access='';
+    sheet('Private US feed','<form id="unlock">'+(denied?'<p role="alert" class="neg">The access code was not accepted. Try again.</p>':'')+'<label>Strata access code<input type="password" name="code" autocomplete="off" required></label><p class="fine">Only enter your Strata access code here. Never enter a broker key.</p><button class="btn primary wide space">Connect</button></form>');
     $('unlock').onsubmit=e=>{e.preventDefault();access=$('unlock').code.value;connect(false)};return
    }
    let title={setup:'US feed setup',stale:'Quotes are stale',closed:'Market closed',signin:'Sign in required'}[e.message]||'Feed unavailable';
-   sheet(title,(e.message==='setup'?'<p>US live prices require Alpaca paper account credentials. This deployment has no private feed configured.</p><p class="caption">Create a <a target="_blank" rel="noopener noreferrer" href="https://app.alpaca.markets/">paper account</a>. The owner can configure the two paper API keys and a private access code in Vercel, then redeploy. Never paste keys into chat. The IEX feed covers one venue.</p>':'<p>Fresh quotes and daily history could not be confirmed. No trade was placed. Try again later or use historical replay.</p>')+btn('pick:'+Number(c),'Use historical replay','btn primary wide space')+btn('feed:'+Number(c),'Retry connection','btn wide space'))
+   sheet(title,(e.message==='setup'?'<p>US live prices require Alpaca paper account credentials. This deployment has no private feed configured.</p><p class="caption">Create a <a target="_blank" rel="noopener noreferrer" href="https://app.alpaca.markets/account/login">paper account</a>. The owner can configure the two paper API keys and a private access code in Vercel, then redeploy. Never paste keys into chat. The IEX feed covers one venue.</p>':'<p>Fresh quotes and daily history could not be confirmed. No trade was placed. Try again later or use historical replay.</p>')+btn('pick:'+Number(c),'Use historical replay','btn primary wide space')+btn('feed:'+Number(c),'Retry connection','btn wide space'))
  }finally{if(live&&id===session)schedule()}
 }
 function schedule(){clearTimeout(feedTick);feedTick=setTimeout(refresh,15000)}
@@ -268,5 +280,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if(
 try{if(localStorage.getItem('strata-theme')==='dark')document.body.classList.add('dark')}catch{}
 const deepLink=new URLSearchParams(location.search);
 switchReplay(deepLink.get('market')==='crypto');
-if(coins&&deepLink.get('feed')==='live')connect(true);
+if(deepLink.get('feed')==='live')connect(coins);
 
