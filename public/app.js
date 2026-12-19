@@ -46,7 +46,19 @@ function header(){
  <main class="wrap"><div class="between head"><div><h1>${tab==='Overview'?'Overview':tab}</h1><small>${live?source()+' · '+feedStatus:'Paper trading · Historical replay'}</small></div><div class="ctrl">${btn('calendar',icon('cal',17)+fmt(date(s.i))+icon('down',14),'btn cal')}<span id="go">${runButton()}</span></div></div>`
 }
 const periods={'1W':5,'1M':21,'3M':63,'6M':126,All:100000};
+function firstSession(){
+ const t=bench, rows=data.stocks[t].slice(-31).map(b=>b[1]), lo=Math.min(...rows),hi=Math.max(...rows);
+ const path=rows.map((v,j)=>(j?'L':'M')+(j*20)+' '+(141-133*(v-lo)/(hi-lo||1)).toFixed(2)).join(' ');
+ const endY=141-133*(rows.at(-1)-lo)/(hi-lo||1);
+ const v=worth(s),base=s.points[0].baseline||s.cap;
+ return `<section class="card in chartCard"><div class="between"><div><div class="row label">Portfolio value ${btn('results',icon('info',16),'','Performance details')}</div><div class="amount">${money(v).split('.')[0]}<span class="cents">.${money(v).split('.')[1]}</span></div><div class="row gain">${col(v-base,cash(v-base))}<span class="tag ${tone(v-base)}">${pct(v/base-1)}</span><small>Since start</small></div></div></div>
+ <div class="between previewLabel"><b>${names[t]} · ${money(rows.at(-1))}</b>${col(ret(t,s.i,30))}</div>
+ <svg class="firstGraph" aria-label="${t} price, previous 30 sessions" viewBox="0 0 600 155" preserveAspectRatio="none"><defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#377aff" stop-opacity=".24"/><stop offset="1" stop-color="#377aff" stop-opacity="0"/></linearGradient></defs><path d="${path}V155H0Z" fill="url(#wash)"/><path d="${path}" vector-effect="non-scaling-stroke" stroke="#3273ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="600" cy="${endY}" r="5" fill="#3273ff"/></svg>
+ <div class="between"><small>${t} · 30 sessions</small>${btn('tab:Markets','View markets','textLink')}</div><p class="fine space">Benchmark only. Your portfolio chart starts after a second daily valuation.</p></section>`
+}
 function portfolio(){
+ if(s.points.length===1)return firstSession();
+
  let pts=s.points.slice(-1-(range==='All'?1e5:coins?({'1W':7,'1M':30,'3M':90,'6M':180})[range]:periods[range])),last=pts.at(-1),v=last.v,delta=round(v-pts[0].v),r=delta/pts[0].v,b=last.b/pts[0].b-1;
  const base=s.points.find(p=>p.day===s.start)||s.points[0],modelReturn=v/base.v-1;
  return `<section class="card in chartCard"><div class="between"><div><div class="row label">Portfolio value ${btn('results',icon('info',16),'','Performance details')}</div><div class="amount">${money(v).split('.')[0]}<span class="cents">.${money(v).split('.')[1]}</span></div><div class="row gain">${col(delta,cash(delta))}<span class="tag ${tone(delta)}">${pct(r)}</span><small>${range==='All'?'All time':range}</small>${s.seed?btn('results','Since AI start '+pct(modelReturn),'modelDelta'):''}</div></div><div class="tabs">${Object.keys(periods).map(k=>btn('range:'+k,k,range===k?'on':'')).join('')}</div></div>
@@ -111,7 +123,7 @@ function allocation(){
 function activity(){
  return '<section class="card"><div class="between sectionTitle"><h2>Decision history</h2>'+btn('download','Export CSV','textLink')+'</div>'+ (s.log.map((a,k)=>btn('log:'+k,'<span class="row">'+(a.t?logo(a.t):icon('Activity'))+'<span><b>'+a.act+' '+(a.t||'')+'</b><small>'+fmt(a.day)+' · '+(a.source||'Starter basket')+'</small></span></span><span>'+(a.q?money(a.price*Math.abs(a.q))+'<small>'+Math.abs(a.q)+' × '+money(a.price)+'</small>':'Details')+'</span>','logrow')).join('')||'<p class="empty">Decisions will appear here.</p>')+'</section>'
 }
-function overview(){return '<div class="grid">'+portfolio()+pilot()+holdings()+allocation()+'</div>'}
+function overview(){return '<div class="grid">'+portfolio()+pilot()+holdings(live&&!Object.keys(s.lots).length,live&&!Object.keys(s.lots).length)+allocation()+'</div>'}
 function strategy(){return `<div class="grid"><section class="card in"><h2>Risk controls</h2><p class="caption">Each account has its own limits. A position can drift above its cap between decisions.</p><form class="space" id="limits">${[['limit','Maximum per position',5,50],['size','Maximum per purchase',1,20],['stop','Exit below average cost',2,40],['reserve','Minimum cash for purchases',0,80]].map(([k,title,min,max])=>`<label>${title} (%)<input type="number" min="${min}" max="${max}" name="${k}" value="${s[k]}" required></label>`).join('')}<button class="btn primary">Save limits</button></form></section><aside><section class="card in"><h2>Trading mode</h2><p class="caption space">${s.auto?'Autopilot takes one action per session when running.':'Assisted mode pauses for your approval before every trade.'}</p>${btn('mode','Change mode','btn space')}</section><section class="card in space"><h2>Pattern model</h2><p class="caption space">Strata looks for similar past price movements, then checks exposure and cash before proposing a trade.</p>${btn('model','How decisions work','textLink space')}</section></aside></div>`}
 function render(){
  opportunity=isEnd()?null:ideas(s)[0];
@@ -121,9 +133,9 @@ function render(){
 }
 
 function stats(){
- let peak=0,dd=0;for(let p of s.points){peak=Math.max(peak,p.v);dd=Math.min(dd,p.v/peak-1)}
- const end=s.points.at(-1),first=s.points[0],start=s.points.find(p=>p.day===s.start)||first,rt=end.v/s.cap-1,b=end.b/first.b-1;
- sheet('Performance',detail('Starting balance',money(s.cap))+detail('Portfolio value',money(end.v))+detail('Total gain / loss',col(rt,cash(end.v-s.cap)))+detail('Portfolio return',col(rt))+detail(bench+' return',col(b))+detail('Worst drawdown',col(dd))+detail('Since model start',col(end.v/start.v-1))+detail(bench+' since model start',col(end.b/start.b-1))+detail('Model start',fmt(start.day))+'<p class="fine space">Measured from '+fmt(first.day)+' to '+fmt(end.day)+'. '+(s.seed?'The starting basket was held unchanged until the model start. ':'')+'Benchmark uses price changes only. Dividends, taxes and broker fees are excluded. Results are simulated.</p>'+btn('reset','Reset account','btn wide space'))
+ let peak=s.cap,dd=0;for(let p of s.points){peak=Math.max(peak,p.v);dd=Math.min(dd,p.v/peak-1)}
+ const end=s.points.at(-1),first=s.points[0],start=s.points.find(p=>p.day===s.start)||first,rt=end.v/s.cap-1,b=end.b/(first.baseIndex||first.b)-1;
+ sheet('Performance',detail('Starting balance',money(s.cap))+detail('Portfolio value',money(end.v))+detail('Total gain / loss',col(rt,cash(end.v-s.cap)))+detail('Portfolio return',col(rt))+detail(bench+' return',col(b))+detail('Worst drawdown',col(dd))+detail('Since model start',col(end.v/(start.baseline||start.v)-1))+detail(bench+' since model start',col(end.b/(start.baseIndex||start.b)-1))+detail('Model start',fmt(start.day))+'<p class="fine space">Measured from '+fmt(first.day)+' to '+fmt(end.day)+'. '+(s.seed?'The starting basket was held unchanged until the model start. ':'')+'Benchmark uses price changes only. Dividends, taxes and broker fees are excluded. Results are simulated.</p>'+btn('reset','Reset account','btn wide space'))
 }
 function review(){
  let p=opportunity;if(!p?.q||isEnd())return;
@@ -146,7 +158,7 @@ function logicMode(){
  sheet('Trading mode',btn('mode:0','Assisted<small>Review each trade before it changes your portfolio. Replay pauses when a proposal needs approval.</small>','option '+(s.auto?'':'on'))+btn('mode:1','Autopilot<small>Allow automatic virtual trades within your limits. '+(live?'One decision per day while this page is open.':'Press Run auto to process one session every 1.5 seconds.')+'</small>','option '+(s.auto?'on':''))+'<p class="fine">No real money or brokerage orders. You can pause at any time.</p>'+btn('strategy','Edit risk controls','textLink space'))
 }
 function liveValid(q,cc,now){
- return q?.open&&Object.keys(cc?digital.stocks:archive.stocks).every(t=>{let a=q.quotes?.[t];return a&&Number.isFinite(a.ask)&&Number.isFinite(a.bid)&&a.bid>0&&a.ask>=a.bid&&now-a.time<(cc?120000:60000)&&now-a.time>=-5000})
+ return q?.open&&Object.keys(cc?digital.stocks:archive.stocks).every(t=>{let a=q.quotes?.[t];return a&&Number.isFinite(a.ask)&&Number.isFinite(a.bid)&&Number.isFinite(a.time)&&a.bid>0&&a.ask>=a.bid&&now-a.time<(cc?120000:60000)&&now-a.time>=-5000})
 }
 function ready(){return !!(live&&current&&liveValid(current,coins,Date.now())&&Date.now()-current.now<35000&&date(s.i)===new Date().toISOString().slice(0,10))}
 async function fetchFeed(c,history){
@@ -186,7 +198,10 @@ function updateLive(q){
  }
  if(tab!=='Strategy')render();schedule()
 }
-function markLive(){let day=date(s.i),p={day,v:worth(s),b:px(bench,s.i)};if(s.points.at(-1).day===day)s.points.pop();s.points.push(p)}
+function markLive(){let day=date(s.i),p={day,v:worth(s),b:px(bench,s.i)};if(s.points.at(-1).day===day){
+   const before=s.points.pop();
+   if(!s.points.length){p.baseIndex=before.baseIndex||before.b;p.baseline=before.baseline||s.cap}
+  }s.points.push(p)}
 async function refresh(){
  if(!live)return;if(document.hidden){schedule();return}
  const id=session;
@@ -251,5 +266,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if($('go'))$('go').innerHTML=runButton()}else if(live)refresh()});
 try{if(localStorage.getItem('strata-theme')==='dark')document.body.classList.add('dark')}catch{}
-switchReplay(false);
+const deepLink=new URLSearchParams(location.search);
+switchReplay(deepLink.get('market')==='crypto');
+if(coins&&deepLink.get('feed')==='live')connect(true);
 
