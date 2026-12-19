@@ -5,7 +5,14 @@ async function raw(url,headers={}){
  if(!r.ok)throw Error(r.status===401||r.status===403?'credentials':'unavailable');
  return r.json()
 }
-async function market(crypto,hist,env){
+function paperAuth(env){
+ for(const prefix of ['APCA','ALPACA']){
+   const id=env[prefix+'_API_KEY_ID']?.trim(),secret=env[prefix+'_API_SECRET_KEY']?.trim();
+   if(id&&secret)return {'APCA-API-KEY-ID':id,'APCA-API-SECRET-KEY':secret};
+ }
+ return null;
+}
+async function market(crypto,hist,auth){
  let set=crypto?coins:tickers, quotes={},open=true,bars={},today=day(Date.now());
  if(crypto){
    await Promise.all(coins.map(async t=>{
@@ -15,8 +22,6 @@ async function market(crypto,hist,env){
      else {const [time,bid,ask]=rows.at(-1);quotes[t]={time:time*1000,bid:+bid,ask:+ask}}
    }))
  }else{
-   const auth={'APCA-API-KEY-ID':env.APCA_API_KEY_ID,'APCA-API-SECRET-KEY':env.APCA_API_SECRET_KEY};
-   if(!auth['APCA-API-KEY-ID']||!auth['APCA-API-SECRET-KEY'])return {error:'setup'};
    const root='https://data.alpaca.markets/v2/stocks/',q='?feed=iex&symbols='+set.join(',');
    if(hist){
      const r=await raw(root+'bars'+q+'&timeframe=1Day&adjustment=split&limit=10000&start='+day(Date.now()-86400000*270),auth);
@@ -38,10 +43,11 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
  const {asset,kind}=req.query;
  if(req.method!=='GET'||!['stocks','crypto'].includes(asset)||!['history','quotes'].includes(kind))return res.status(400).json({error:'bad-request'});
+ const auth=asset==='stocks'?paperAuth(process.env):null;
  if(asset==='stocks'){
-   if(!process.env.APCA_API_KEY_ID||!process.env.APCA_API_SECRET_KEY||!process.env.STRATA_ACCESS_CODE)return res.json({error:'setup'});
+   if(!auth||!process.env.STRATA_ACCESS_CODE)return res.json({error:'setup'});
    if(req.headers['x-strata-access']!==process.env.STRATA_ACCESS_CODE)return res.status(401).json({error:'locked'});
  }
- try{return res.json(await market(asset==='crypto',kind==='history',process.env))}
+ try{return res.json(await market(asset==='crypto',kind==='history',auth))}
  catch(err){return res.status(503).json({error:asset==='stocks'&&err.message==='credentials'?'credentials':'unavailable'})}
 }

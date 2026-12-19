@@ -5,6 +5,8 @@ import handler from '../api/market.js';
 const key='example-id',secret='example-secret',access='example-access';
 const symbols=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA','AMD','SPY'];
 function config(){
+ delete process.env.ALPACA_API_KEY_ID;
+ delete process.env.ALPACA_API_SECRET_KEY;
  process.env.APCA_API_KEY_ID=key;
  process.env.APCA_API_SECRET_KEY=secret;
  process.env.STRATA_ACCESS_CODE=access;
@@ -56,4 +58,21 @@ test('Only clock and IEX reads are made with a valid code',async t=>{
 test('Rejected broker credentials return no underlying provider details',async t=>{
  config();t.mock.method(globalThis,'fetch',async()=>new Response(secret,{status:403}));
  assert.deepEqual(await run(),{status:503,body:{error:'credentials'}})
+});
+test('ALPACA-prefixed production credentials work for both quotes and history',async t=>{
+ config();simulate(t);
+ delete process.env.APCA_API_KEY_ID;
+ delete process.env.APCA_API_SECRET_KEY;
+ process.env.ALPACA_API_KEY_ID=key;
+ process.env.ALPACA_API_SECRET_KEY=secret;
+ assert.equal((await run('quotes','wrong')).status,401);
+ assert.equal((await run()).body.quotes.SPY.bid,100);
+ assert.equal((await run('history')).body.dates.length,160);
+});
+test('Incomplete pairs from different prefixes never get mixed',async t=>{
+ config();const mock=simulate(t);
+ delete process.env.APCA_API_SECRET_KEY;
+ process.env.ALPACA_API_SECRET_KEY=secret;
+ assert.equal((await run()).body.error,'setup');
+ assert.equal(mock.mock.callCount(),0);
 });
