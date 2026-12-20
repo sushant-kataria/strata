@@ -1,6 +1,6 @@
 // This visual layer is read-only. Only the scheduled server can simulate trades.
 let symbolChoice=new URLSearchParams(location.search).get('symbol')||'',windowChoice='All',reviewWindow='Latest',releasePlot=()=>{};
-const livePrice=v=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:Math.min(12,Math.max(2,6-Math.floor(Math.log10(Math.max(1e-12,v)))))});
+const livePrice=v=>Number(v).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:Math.min(12,Math.max(2,7-Math.floor(Math.log10(Math.max(1e-12,v)))))});
 const clock=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
 const validSymbol=x=>/^[A-Z0-9]{2,12}$/.test(x);
 const lastSale=book=>book.events.find(e=>e.side==='Sell');
@@ -52,7 +52,7 @@ function reviewItem(key){
 function exitList(){
  const sells=s.events.filter(e=>e.side==='Sell'),held=pos();
  return `<section class="card analysisCard"><div class="sectionTitle between"><h2>What would trigger a sale?</h2>${link('activity','Trade history')}</div>
- <div class="auditNote">${held.length} open positions · ${sells.length} sales in the last ${s.events.length} trades · Realized ${delta(s.realized,false)} · ${stamp(s.lastScan)}</div>
+ <div class="auditNote">${held.length} open positions · ${sells.length} sale${sells.length===1?'':'s'} in the last ${s.events.length} trades · Realized ${delta(s.realized,false)} · ${stamp(s.lastScan)}</div>
  <div class="exitline listHead"><span>Asset</span><span>Last mark</span><span>Sell at or below</span><span>From peak</span><span>Score</span></div>
  ${held.sort((a,b)=>a.price/Math.max(.92*a.entry,.90*a.high)-b.price/Math.max(.92*b.entry,.90*b.high)).map(p=>{
  const stop=Math.max(p.entry*.92,p.high*.9),c=s.board.find(x=>x.id===p.id);
@@ -86,10 +86,15 @@ function startPlot(){
  const step=periodFor(Date.now(),fills).step;
  let series=[],last=null,ws=null,active=true,open=false,loading=false,retry,beat=0,pending,lastDraw=0,drawTimer;
  let lookup=()=>{};
+ // Avoid replacing a marker between pointer-down and click on a price tick.
+ let pointerUntil=0;
+ tape.onpointerdown=()=>{pointerUntil=Date.now()+1600};
+ tape.onpointerup=tape.onpointercancel=()=>{pointerUntil=Date.now()+180};
  const controller=new AbortController();
  const fmt=x=>'$'+Number(x.toPrecision(6)).toLocaleString('en-US',{maximumFractionDigits:12});
  function draw(){
   if(!active)return;
+  if(Date.now()<pointerUntil){drawTimer=setTimeout(()=>{drawTimer=null;draw()},200);return}
   lastDraw=Date.now();
   const end=lastDraw,{start}=periodFor(end,fills);
   let rows=series.filter(r=>r[0]>=start&&r[0]<=end);
@@ -102,7 +107,7 @@ function startPlot(){
   $('lastTrade').textContent=recent?fmt(recent[1]):'—';
   $('tickTime').textContent=recent?'Kraken · '+(recent===last?'Last trade ':'Quote as of ')+clock(recent[0])+' · '+step+'m chart':'Kraken history unavailable · Paper records only';
   $('leftTime').textContent=stamp(start);$('rightTime').textContent=stamp(end);
-  if(!points.length){tape.innerHTML='<div class="empty">No Kraken data or paper trades in this range. Choose another coin or period.</div>';return}
+  if(!points.length){lookup=()=>{};tape.innerHTML='<div class="empty">No Kraken data or paper trades in this range. Choose another coin or period.</div>';return}
   const low=Math.min(...points),high=Math.max(...points),span=high-low||high*.005;
   const x=t=>3+94*(t-start)/(end-start),y=v=>50-65*(v-(high+low)/2)/span;
   const path=rows.map(([t,v],i)=>(!i||t-rows[i-1][0]>step*120000?'M':'L')+(10*x(t)).toFixed(2)+' '+(3*y(v)).toFixed(2)).join(' ');
