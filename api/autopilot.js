@@ -1,5 +1,5 @@
 import {timingSafeEqual} from 'node:crypto';
-import {empty,isDue,scan,summary,minute,hour,policy} from '../lib/crypto-engine.js';
+import {empty,isDue,scan,summary,minute,followFills} from '../lib/crypto-engine.js';
 
 const store=async(path,body)=>{
  const env=process.env;
@@ -75,30 +75,6 @@ function matched(old,two,three,adaptive,now,comparison){
  if(points.length>576)points.splice(0,288,...points.slice(0,288).filter((_,i)=>i%2===0));
  return {points,base}
 }
-// Track later outcomes independently of exit logic and the portfolio cash ledger.
-// Never infer a missing historical quote from the current price.
-export function followFills(book,now){
- if(book.lastScan!==now)return;
- const marks=new Map(book.board.map(c=>[c.id,c.price]));
- for(const e of book.events){
-  const mark=marks.get(e.id);
-  if(e.time===now){
-   e.watchFrom=book.marketTime;
-   if(e.side==='Buy'&&book.v===2){
-    const item=book.board.find(c=>c.id===e.id);
-    e.model=item?.edge==null?'Momentum':'Momentum + KNN';
-    e.neighbors=item?.edge??null
-   }
-  }
-  if(!e.watchFrom||!mark)continue;
-  for(const h of [1,4]){
-   const elapsed=book.marketTime-e.watchFrom-h*hour;
-   if(elapsed<0||elapsed>12*minute||e['after'+h]!=null)continue;
-   // Buy compared with hypothetical net liquidation. Sell compared with later net proceeds.
-   e['after'+h]=+((mark*(1-policy.cost)/e.price-1)*100).toFixed(4)
-  }
- }
-}
 export async function cycle(old,now,get=quotes,lookup,history=lookup){
  const due2=isDue(old.two,now),dueNew=due3(old.three,now),dueAdaptive=due3(old.adaptive,now);
  if(!due2&&!dueNew&&!dueAdaptive)return old;
@@ -120,7 +96,7 @@ export async function cycle(old,now,get=quotes,lookup,history=lookup){
  if(due2)try{two=scan(two,feed,now,extra)}catch(err){two=failed(two,now,err)}
  if(dueNew)try{three=await scan3(three,feed,now,extra,lookup)}catch(err){three=failed(three,now,err)}
  if(dueAdaptive)try{adaptive=await scan31(adaptive,feed,now,extra,three.sentiment,history)}catch(err){adaptive=failed(adaptive,now,err)}
- for(const book of [two,three,adaptive])followFills(book,now);
+ for(const book of [three,adaptive])followFills(book,now);
  const comparison=compare(old,two,three,now);
  return {two,three,adaptive,comparison,race:matched(old,two,three,adaptive,now,comparison)}
 }

@@ -65,6 +65,7 @@ test('upgrade preserves legacy state, separate controls and common baselines',as
  const legacy={...empty(),parallel:persist(restore(empty())).parallel};
  const a=await cycle(restore(legacy),start,async()=>feed(start),missing);
  assert.equal(a.race.points.length,1);assert.equal(a.race.points[0][4],0);
+ assert.equal(a.two.events[0].watchFrom,start);assert.equal(a.two.events[0].model,"Momentum");
  a.two.enabled=false;a.three.enabled=false;
  const b=await cycle(restore(persist(a)),start+step,async()=>feed(start+step),missing);
  assert.equal(b.adaptive.scans,2);assert.equal(b.two.scans,1);assert.equal(b.three.scans,1);
@@ -72,7 +73,7 @@ test('upgrade preserves legacy state, separate controls and common baselines',as
  assert.equal(await cycle(b,start+step,missing,missing),b)
 });
 
-import {followFills} from '../api/autopilot.js';
+import {followFills} from '../lib/crypto-engine.js';
 test('live fill reviews use original quotes, both costs, and never substitute later marks',()=>{
  const s=ready();s.lastScan=s.marketTime=start;s.board[0].price=100;
  s.events=[{id:'101',side:'Buy',time:start,price:100.25},{id:'101',side:'Sell',time:start,price:99.75}];
