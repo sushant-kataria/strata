@@ -1,10 +1,12 @@
-let books,selected=new URLSearchParams(location.search).get('version')==='2'?2:3;
-const choose=()=>selected===3?books.three:books;
+let books,selected=Number(new URLSearchParams(location.search).get('version'));
+if(![2,3,3.1].includes(selected))selected=3.1;
+const choose=()=>selected===3.1?books.adaptive:selected===3?books.three:books;
 const source=(url,name)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+name+' ↗</a>';
 const sentimentLink=()=>source('https://alternative.me/crypto/fear-and-greed-index/','Alternative.me');
-const lines=[{name:'AI 3.0',color:'#296bff',i:2},{name:'AI 2.0',color:'#9461e9',i:1},{name:'Bitcoin',color:'#e79421',i:3}];
+const originalLines=[{name:'AI 3.0',color:'#296bff',i:2},{name:'AI 2.0',color:'#9461e9',i:1},{name:'Bitcoin',color:'#e79421',i:3}];
 function common(){
- const rows=books.comparison?.points||[];
+ const lines=selected===3.1?[{name:'AI 3.1',color:'#10a883',i:4},...originalLines]:originalLines;
+ const rows=(selected===3.1?books.race:books.comparison)?.points||[];
  const header='<div class="between"><h2>Head to head</h2><button class="textLink" id="method">How it works</button></div>';
  if(!rows.length)return '<section class="card in">'+header+'<div class="empty">Waiting for the first joint valuation.</div></section>';
  const last=rows.at(-1),first=rows[0],all=rows.flatMap(r=>r.slice(1));
@@ -28,28 +30,28 @@ function common(){
   $('scrub').oninput=e=>display(rows[+e.target.value]);
   $('scrub').onblur=()=>{$('scrub').value=rows.length-1;display(last)}
  };
- return `<section class="card in match">${header}<div class="returns" id="jointFigures">${figures(last)}</div>
+ return `<section class="card in match">${header}<div class="returns ${selected===3.1?'quad':''}" id="jointFigures">${figures(last)}</div>
  <div id="sharedPlot"><svg viewBox="0 0 600 170" preserveAspectRatio="none" aria-label="Cumulative paper returns and Bitcoin over the same time window" role="img">
  <path d="M0 12H600 M0 85H600 M0 158H600" stroke="#8898ac38" stroke-dasharray="3 5"/><path d="M0 ${y(0)}H600" stroke="#8898ac88"/>${plot}</svg><div id="guide" hidden></div>
  <input type="range" id="scrub" min="0" max="${rows.length-1}" value="${rows.length-1}" aria-label="Inspect comparison by observation"></div>
  <div class="between"><small>From ${stamp(first[0])}</small><small id="asof">${stamp(last[0])}</small></div>
- <div class="fine compareFooter">${rows.length===1?'First common valuation recorded. Lines appear after the next joint scan.':Date.now()-last[0]>12*60000?'Comparison on hold until both portfolios have fresh prices.':'Same start time · Trading costs included · Bitcoin price return'}</div></section>`
+ <div class="fine compareFooter">${rows.length===1?'First common valuation recorded. Lines appear after the next joint scan.':Date.now()-last[0]>12*60000?'Comparison on hold until all portfolios have fresh prices.':'Same start time · Trading costs included · Bitcoin price return'}</div></section>`
 }
 function explain(){
- const c=books.comparison;
- sheet('How returns are compared','<p>Both paper accounts started with $100,000 at different times. This chart sets both to 0% just before the first paired trades, then values both on the same CoinLore quotes. Your account balance includes earlier activity.</p>'+
- (c?detail('Shared start',stamp(c.points[0][0]))+detail('AI 3.0 starting value',dollars(c.base[1]))+detail('AI 2.0 starting value',dollars(c.base[0]))+detail('Bitcoin price at start',dollars(c.base[2]))+detail('Latest common mark',stamp(c.points.at(-1)[0])):'')+
+ const c=selected===3.1?books.race:books.comparison;
+ sheet('How returns are compared','<p>The paper accounts started with $100,000 at different times. This chart sets each to 0% at the start of their shared period, then values them on the same CoinLore quotes. Your account balance includes earlier activity.</p>'+
+ (c?detail('Shared start',stamp(c.points[0][0]))+(c.base[3]?detail('AI 3.1 starting value',dollars(c.base[3])):'')+detail('AI 3.0 starting value',dollars(c.base[1]))+detail('AI 2.0 starting value',dollars(c.base[0]))+detail('Bitcoin price at start',dollars(c.base[2]))+detail('Latest common mark',stamp(c.points.at(-1)[0])):'')+
  '<p class="space">AI returns include simulated costs of 0.25% per side. Bitcoin tracks the USD price with no trading fees. Between 2.0 decisions, its holdings are revalued for this chart only. Paused accounts or missing prices can delay the chart. Older observations are sampled less frequently.</p>')
 }
 function climate(){
- const a=books.three,b=a.board.find(c=>c.symbol==='BTC'),m=a.sentiment;
+ const a=selected===3.1?books.adaptive:books.three,b=a.board.find(c=>c.symbol==='BTC'),m=a.sentiment;
  const valid=m&&Date.now()-m.at<36*3600000;
- return `<section class="card in sentiment"><div class="between"><h2>Market pulse</h2><button class="textLink" data-view="rules" data-book="3">3.0 rules</button></div>
+ return `<section class="card in sentiment"><div class="between"><h2>Market pulse</h2><button class="textLink" data-view="rules" data-book="${a.v}">${a.v.toFixed(1)} rules</button></div>
  <div class="pulseGrid">
  <div><small>Market regime</small><strong>${esc(a.regime)}</strong><small>BTC 24h ${delta(b?.d)}</small></div>
  <div><small>Positive over 24h</small><strong>${a.eligible!=null?a.advancing+' / '+a.eligible:'—'}</strong><small>Eligible coins · CoinLore</small></div>
  <div><small>BTC Fear &amp; Greed</small><strong>${valid?m.value+' / 100':'Unavailable'}</strong><small>${sentimentLink()} ${valid?stamp(m.at).split(',')[0]:''}</small></div>
- <div><small>3.0 entry risk</small><strong>${a.regime==='Bear'||a.eligible<20?'Blocked':a.reduced?'Half size':a.reduced===false?'Standard':'Pending'}</strong><small>${a.tested||0} finalists checked · ${stamp(a.lastScan,true)}</small></div>
+ <div><small>${a.v.toFixed(1)} entry risk</small><strong>${a.v===3.1?(a.entryBlock?'Blocked':a.reduced||a.regime==='Cautious'?'Reduced':'Per model'):a.regime==='Bear'||a.eligible<20?'Blocked':a.reduced?'Half size':a.reduced===false?'Standard':'Pending'}</strong><small>${a.tested||0} finalists checked · ${stamp(a.lastScan,true)}</small></div>
  </div></section>`
 }
 function rules3(){

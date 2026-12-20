@@ -71,3 +71,21 @@ test('upgrade preserves legacy state, separate controls and common baselines',as
  assert.equal(b.race.points.length,1);
  assert.equal(await cycle(b,start+step,missing,missing),b)
 });
+
+import {followFills} from '../api/autopilot.js';
+test('live fill reviews use original quotes, both costs, and never substitute later marks',()=>{
+ const s=ready();s.lastScan=s.marketTime=start;s.board[0].price=100;
+ s.events=[{id:'101',side:'Buy',time:start,price:100.25},{id:'101',side:'Sell',time:start,price:99.75}];
+ followFills(s,start);
+ s.lastScan=s.marketTime=start+hour;followFills(s,s.lastScan);
+ assert.equal(s.events[0].after1,-.4988);assert.equal(s.events[1].after1,0);
+ s.board[0].price=120;s.lastScan=s.marketTime=start+4*hour+13*minute;followFills(s,s.lastScan);
+ assert.equal(s.events[0].after1,-.4988);assert.equal(s.events[0].after4,undefined);
+ assert.equal(s.nav,100000)
+});
+import {candles} from '../api/candles.js';
+test('chart retains OHLC, volume and open time, rejects impossible wicks',()=>{
+ const t=start/1000;
+ const payload={result:{ABCUSD:[[t,100,102,95,99,100,33],[t+900,100,92,95,99,100,43]]}};
+ assert.deepEqual(candles(payload,start+1800000,15,true),[[start+900000,99,100,102,95,33,start]])
+});
