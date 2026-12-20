@@ -25,6 +25,7 @@ async function quotes(path){
  if(!r.ok)throw Error('provider');
  return await r.json()
 }
+import {create31,scan31} from '../lib/adaptive.js';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {create3,scan3,due3} from '../lib/defensive.js';
 
@@ -32,13 +33,13 @@ const pack=obj=>gzipSync(JSON.stringify(obj)).toString('base64');
 const unpack=data=>JSON.parse(gunzipSync(Buffer.from(data,'base64')).toString());
 export function restore(state){
  const {parallel,...two}=state;
- const {three,comparison}=parallel?unpack(parallel.data):{three:create3(),comparison:null};
- return {two:two.v===2?two:empty(),three,comparison}
+ const {three,comparison,adaptive=create31(),race=null}=parallel?unpack(parallel.data):{three:create3(),comparison:null};
+ return {two:two.v===2?two:empty(),three,comparison,adaptive,race}
 }
-export function persist({two,three,comparison}){
- return {...two,parallel:{enabled:three.enabled,lastAttempt:three.lastAttempt,data:pack({three,comparison})}}
+export function persist({two,three,comparison,adaptive,race}){
+ return {...two,parallel:{enabled:three.enabled,lastAttempt:three.lastAttempt,autoEnabled:adaptive.enabled,autoAttempt:adaptive.lastAttempt,data:pack({three,comparison,adaptive,race})}}
 }
-const dashboard=({two,three,comparison})=>({...summary(two),three,comparison});
+const dashboard=({two,three,comparison,adaptive,race})=>({...summary(two),three,comparison,adaptive,race});
 function failed(state,now,err){
  const safe=['stale','incomplete','invalid','unchanged','invalid-fill','invalid-sale','invalid-balance'];
  return {...state,lastAttempt:now,problem:safe.includes(err.message)?err.message:'provider',lastFills:0}
@@ -64,14 +65,24 @@ export function compare(previous,two,three,now){
  if(points.length>1008)points.splice(0,504,...points.slice(0,504).filter((_,i)=>i%2===0));
  return {base,points}
 }
-export async function cycle(old,now,get=quotes,lookup){
- const due2=isDue(old.two,now),dueNew=due3(old.three,now);
- if(!due2&&!dueNew)return old;
- let {two,three}=old;
+function matched(old,two,three,adaptive,now,comparison){
+ if(comparison===old.comparison||adaptive.lastScan!==now||adaptive.unpriced||adaptive.marketTime!==three.marketTime||
+   Object.keys(old.adaptive.positions).some(id=>!three.board.some(c=>c.id===id)))return old.race;
+ const current=[markBefore(two,three.board),three.nav,three.board.find(c=>c.symbol==='BTC').price,adaptive.nav];
+ const base=old.race?.base||[markBefore(old.two,three.board),markBefore(old.three,three.board),current[2],markBefore(old.adaptive,three.board)];
+ const p=[now,...current.map((v,i)=>+((v/base[i]-1)*100).toFixed(5))];
+ const points=[...(old.race?.points||[]),p];
+ if(points.length>576)points.splice(0,288,...points.slice(0,288).filter((_,i)=>i%2===0));
+ return {points,base}
+}
+export async function cycle(old,now,get=quotes,lookup,history=lookup){
+ const due2=isDue(old.two,now),dueNew=due3(old.three,now),dueAdaptive=due3(old.adaptive,now);
+ if(!due2&&!dueNew&&!dueAdaptive)return old;
+ let {two,three,adaptive}=old;
  let feed;const extra={};
  try{
   feed=await get('tickers/?start=0&limit=100');
-  const lost=Object.keys({...two.positions,...three.positions}).filter(id=>!feed.data.some(c=>String(c.id)===id));
+  const lost=Object.keys({...two.positions,...three.positions,...adaptive.positions}).filter(id=>!feed.data.some(c=>String(c.id)===id));
   if(lost.length){
    try{
     const page=await get('tickers/?start=100&limit=100');
@@ -80,11 +91,13 @@ export async function cycle(old,now,get=quotes,lookup){
    }catch{/* A missing mark blocks entries in the affected portfolio. */}
   }
  }catch(err){
-  return {...old,two:due2?failed(two,now,err):two,three:dueNew?failed(three,now,err):three}
+  return {...old,adaptive:dueAdaptive?failed(adaptive,now,err):adaptive,two:due2?failed(two,now,err):two,three:dueNew?failed(three,now,err):three}
  }
  if(due2)try{two=scan(two,feed,now,extra)}catch(err){two=failed(two,now,err)}
  if(dueNew)try{three=await scan3(three,feed,now,extra,lookup)}catch(err){three=failed(three,now,err)}
- return {two,three,comparison:compare(old,two,three,now)}
+ if(dueAdaptive)try{adaptive=await scan31(adaptive,feed,now,extra,three.sentiment,history)}catch(err){adaptive=failed(adaptive,now,err)}
+ const comparison=compare(old,two,three,now);
+ return {two,three,adaptive,comparison,race:matched(old,two,three,adaptive,now,comparison)}
 }
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
@@ -93,7 +106,7 @@ export default async function handler(req,res){
    const {dashboard:d}=await store('select=dashboard');
    const data=d.packed?unpack(d.packed):{...(d.v?d:summary(empty())),three:create3(),comparison:null};
    res.setHeader('Cache-Control','public, max-age=0, s-maxage=45, stale-while-revalidate=15');
-   return res.json(data)
+   return res.json(data.adaptive?data:{...data,adaptive:create31(),race:null})
   }
   if(req.method!=='POST')return res.status(405).json({error:'method'});
   const job=matches(req.headers['x-strata-job'],process.env.STRATA_JOB_TOKEN);
@@ -101,10 +114,10 @@ export default async function handler(req,res){
   if(!job&&!admin)return res.status(401).json({error:'locked'});
   const action=job?'scan':req.body?.action;
   const version=req.body?.version??2;
-  if(!['pause','resume','scan'].includes(action)||(!job&&action==='scan')||![2,3].includes(version))return res.status(400).json({error:'action'});
+  if(!['pause','resume','scan'].includes(action)||(!job&&action==='scan')||![2,3,3.1].includes(version))return res.status(400).json({error:'action'});
   const {revision,state}=await store('select=revision,state');
   const old=restore(state),now=Date.now();
-  const key=version===3?'three':'two';
+  const key=version===3.1?'adaptive':version===3?'three':'two';
   const next=job?await cycle(old,now):{...old,[key]:{...old[key],enabled:action==='resume'}};
   if(next!==old){
     const saved=await store('revision=eq.'+revision+'&select=revision',{revision:revision+1,state:persist(next),
@@ -113,7 +126,7 @@ export default async function handler(req,res){
   }
   const health=s=>({scans:s.scans,enabled:s.enabled,problem:s.problem??null,nav:s.nav,trades:s.trades,positions:Object.keys(s.positions).length});
   return res.json(job?{...health(next.two),updated:next!==old,three:{...health(next.three),tested:next.three.tested},
-    paired:next.comparison?.points.length||0}:dashboard(next))
+    adaptive:{...health(next.adaptive),tested:next.adaptive.tested,regime:next.adaptive.regime},paired:next.comparison?.points.length||0}:dashboard(next))
  }catch(err){
   const code=/^storage-(\d+|access)$|^configuration$/.test(err.message)?err.message:'unavailable';
   console.error('Autopilot storage',code);
