@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let frame,s=null,view=({'review':'review','activity':'activity','scanner':'scanner','holdings':'holdings','rules':'rules'})[new URLSearchParams(location.search).get('view')]||'overview',filter='',sort='score',offline=false,loading=false,epoch=0;
+let frame,s=null,view=({'learning':'learning','review':'review','activity':'activity','scanner':'scanner','holdings':'holdings','rules':'rules'})[new URLSearchParams(location.search).get('view')]||'overview',filter='',sort='score',offline=false,loading=false,epoch=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dollars=(n,d=2)=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d});
 const price=n=>dollars(n,n>=1?2:Math.min(12,Math.max(4,3-Math.floor(Math.log10(n)))));
@@ -66,6 +66,7 @@ function strategy(){
  return `<div class="rules"><section class="card in"><h2>Model and timing</h2>${detail('Active model',s.model)}${detail('Completed training cases',s.examples)}${detail('Hourly batches',s.batches+' / 48')}${detail('Successful scans',s.scans)}${detail('Started',stamp(s.started))}<p class="space">A server checks the 100 largest coins on CoinLore every 10 minutes, even with the browser closed. Candidates need a score of 60 or more, positive 24-hour momentum and a one-hour move above −0.5% or equal to it.</p><p class="space">Scores combine one-hour, daily and weekly trends, volume and performance relative to Bitcoin. After six hourly batches and at least 200 examples, the 25 closest historical cases contribute up to 35% of the score. No expert votes or return guarantees.</p></section>
  <section class="card in"><h2>Paper trading rules</h2>${detail('Starting balance','$100,000')}${detail('Maximum open positions','10')}${detail('Target per entry','8%')}${detail('Maximum buys per scan','3')}${detail('Cash reserve for buys','20%')}${detail('Exit below entry','8%')}${detail('Trailing exit from high','10%')}${detail('Re-entry cooldown','6 hours')}${detail('Cost per side','0.25%')}<p class="space">The model filters likely pegs, derivatives, large jumps and low liquidity. It pauses entries during sharp Bitcoin declines. Exits are checked at scan time, so a price gap can exceed a threshold.</p><p class="space">Simulated fills use aggregate USD prices with a cost adjustment. There are no real orders, deposits or withdrawals. Missing marks freeze new entries. Free services can miss scans during outages.</p></section></div>`
 }
+if(view==='learning')selected=3.1;
 function render(){
  if(!s)return;
  $('control').disabled=offline;$('control').textContent=(s.enabled?'Pause ':'Resume ')+s.v.toFixed(1);
@@ -75,7 +76,9 @@ function render(){
  $('banner').textContent=message;$('banner').hidden=!message;
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  const stats='<section class="card in"><h2>Performance</h2>'+detail('Price change before costs',delta(s.nav-100000+s.fees,false))+detail('Realized P&L',delta(s.realized,false))+detail('Open P&L',delta(s.nav-100000-s.realized,false))+detail('Estimated trading costs',dollars(s.fees))+detail('Worst drawdown',delta(100*s.drawdown))+detail('Bitcoin since launch',delta((s.btcReturn||0)*100))+'</section>';
- $('body').innerHTML=view==='review'?postmortem():view==='overview'?hero()+liveCard()+auditList()+climate()+'<div class="grid gap">'+positions()+events()+'</div>':view==='holdings'?'<div class="grid">'+positions(true)+'<div class="stack"><div class="card in">'+allocation()+'</div>'+stats+'</div></div>':view==='activity'?liveCard()+'<div class="grid gap">'+events(true)+stats+'</div>'+auditList():view==='scanner'?(s.v!==2?auditList():'')+scanner():strategy();
+ const expanded=new Set([...document.querySelectorAll('.lesson[open]')].map(e=>e.dataset.key));
+ $('body').innerHTML=view==='learning'?learningPage():view==='review'?postmortem():view==='overview'?hero()+liveCard()+auditList()+climate()+'<div class="grid gap">'+positions()+events()+'</div>':view==='holdings'?'<div class="grid">'+positions(true)+'<div class="stack"><div class="card in">'+allocation()+'</div>'+stats+'</div></div>':view==='activity'?liveCard()+'<div class="grid gap">'+events(true)+stats+'</div>'+auditList():view==='scanner'?(s.v!==2?auditList():'')+scanner():strategy();
+ if(view==='learning')document.querySelectorAll('.lesson').forEach(e=>e.open=expanded.has(e.dataset.key));
  if(view==='overview'&&$('method')){$('method').onclick=explain;common.bindChart?.()}
  if(view==='scanner'){
   $('sort').value=sort;$('sort').onchange=e=>{sort=e.target.value;rows()};$('filter').oninput=e=>{filter=e.target.value;rows()};rows()
@@ -116,6 +119,7 @@ function asset(id){
  if(c?.adaptive){
   const a=c.adaptive;
   b+=detail('Kraken · 15m close',stamp(a.time))+detail('Closing price',livePrice(a.close))+detail('Regime',esc(a.mode))+detail('Model',esc(a.model))+detail('Candle',esc(a.candle))+detail('Setup',esc(a.trigger||'Unconfirmed'))+detail('Relative volume',a.volume+'×')+detail('RSI · 14',a.rsi)+detail('Band distance',a.z+' σ')+detail('ATR / price',a.atr+'%')+detail('Training cases',a.samples)+detail('4h net at close',delta(a.net))+detail('4h net at current quote',delta(c.edge));
+  if(c.trial!=null)b+=detail('Original forecast',delta(c.original))+detail('Trial forecast',delta(c.trial))+detail('Used for decisions',c.usingLearned?'Learned':'Original');
  }
  if(c?.signal){
   const a=c.signal;
@@ -169,7 +173,7 @@ document.addEventListener('click',e=>{
  const button=e.target.closest('button');if(!button)return;
  const x=button.dataset;
  if(x.book&&books){
-  if(view==='review')view='overview';
+  if(view==='review'||view==='learning')view='overview';
   selected=Number(x.book);s=choose();filter='';sort='score';
   symbolChoice='';windowChoice='All';reviewWindow='Latest';updateLocation();
   if(!x.view)render()

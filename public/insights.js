@@ -173,10 +173,10 @@ function postmortem(){
 }
 function adaptiveCard(){
  const arr=s.decisions||[];
- return `<section class="card analysisCard"><div class="sectionTitle between"><h2>Model selection</h2>${link('rules','How switching works')}</div>
+ return learningSummary()+`<section class="card analysisCard"><div class="sectionTitle between"><h2>Model selection</h2>${link('rules','How switching works')}</div>
  <div class="auditNote">${esc(s.regime)} market · ${s.advancing??0} of ${s.eligible??0} eligible coins rising · ${esc(s.entryBlock||'Entry checks active')} · ${stamp(s.lastScan)}</div>
  <div class="findline listHead"><span>Coin</span><span>Regime</span><span>4h net est.</span><span>Model and decision</span></div>
- ${arr.map(c=>`<div class="findline"><button data-asset="${c.id}" class="sym">${esc(c.symbol)}</button><span>${esc(c.mode||'—')}</span><span>${delta(c.edge)}</span><div><b>${esc(c.model)}</b> · ${esc(c.candle||'No history')}${c.trigger?' · '+esc(c.trigger):''}<br>${esc(c.why)} ${chartJump(c.symbol,'Chart')}</div></div>`).join('')||'<div class="empty">No eligible finalists at this scan.</div>'}
+ ${arr.map(c=>`<div class="findline"><button data-asset="${c.id}" class="sym">${esc(c.symbol)}</button><span>${esc(c.mode||'—')}</span><span>${delta(c.edge)}</span><div><b>${esc(c.model)}</b>${c.learned?' · Learned':''} · ${esc(c.candle||'No history')}${c.trigger?' · '+esc(c.trigger):''}<br>${esc(c.why)} ${chartJump(c.symbol,'Chart')}</div></div>`).join('')||'<div class="empty">No eligible finalists at this scan.</div>'}
  <div class="auditNote bottom">Estimates include 0.25% per side. Signals must clear both model and account limits. Select a symbol for candle data.</div></section>
  <section class="card in post gap"><div class="between"><h2>Forward checks</h2>${link('review','Review first trades')}</div>
  ${Object.entries(s.results).map(([name,r])=>{
@@ -195,7 +195,7 @@ function rules31(){
  <p><b>Range · Kernel regression.</b> Weigh past observations with similar relative strength, band distance and candle position. Require a lower-band recovery with a hammer shape, bullish engulfing or a close above the previous high.</p>
  <p><b>Breakout · Boosted trees.</b> Require a close above the prior 20 highs on at least 1.4 times typical volume near the top of an up candle. Fit ten successive shallow regression trees.</p>
  <p><b>Downtrend · Cash.</b> Skip long entries. These are testable rules, with no guarantee the selected model will perform best.</p></section>
- <section class="card in post"><h2>Forecast quality</h2>
+ <section class="card in post"><div class="between"><h2>Forecast quality</h2>${link('learning','Learning journal')}</div>
  <p>Fit each model to up to 465 completed examples of the next four hours. Both the candle estimate and the estimate adjusted for the current quote must clear 0.15% after two 0.25% costs. Signs of exhaustion, weak volume and extreme volatility block entries.</p>
  <p>Record non-overlapping four-hour observations per asset even when market filters block new purchases. After eight measured signals a nonpositive mean puts the model in observation only. Use 25% of the risk budget in the first 12 samples, then 50% or 75% depending on the latest 24 results. Actual trades can differ due to exits. No guarantee of profitability.</p>
  ${link('review','Read the trade review')}</section>
@@ -212,7 +212,7 @@ function fillReview(e){
  const sell=e.side==='Sell';
  let note=sell?'Compared with selling later at the same cost rate. A positive value means selling later would have paid more.':'Hypothetical return if held to each check and sold, including both costs.';
  const show=h=>e['after'+h]!=null?delta(e['after'+h]):Date.now()-e.watchFrom>(60*h+12)*60000?'Missing':'Pending';
- const meta=(e.model?detail('Model',esc(e.model)):'')+(e.neighbors!=null?detail('25-neighbour estimate',delta(e.neighbors)):'')+(e.signalTime?detail('Candle close',stamp(e.signalTime)):'');
+ const meta=(e.roundTrip!=null?detail('Closed position including trims',delta(e.roundTrip)):'')+(e.original!=null?detail('Original and trial estimates',delta(e.original)+' / '+delta(e.trial)):'')+(e.model?detail('Model',esc(e.model)):'')+(e.neighbors!=null?detail('25-neighbour estimate',delta(e.neighbors)):'')+(e.signalTime?detail('Candle close',stamp(e.signalTime)):'');
  const n=e.after4;
  if(n!=null)note+=' '+(sell?(n<0?'The sale avoided a further decline.':n>0?'The sale missed a rebound.':'No change at four hours.'):
     (n<=0?'The four-hour price did not cover costs.':'The four-hour price covered costs.'));

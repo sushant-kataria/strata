@@ -25,6 +25,7 @@ async function quotes(path){
  if(!r.ok)throw Error('provider');
  return await r.json()
 }
+import {report} from '../lib/learning.js';
 import {create31,scan31} from '../lib/adaptive.js';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {create3,scan3,due3} from '../lib/defensive.js';
@@ -39,7 +40,8 @@ export function restore(state){
 export function persist({two,three,comparison,adaptive,race}){
  return {...two,parallel:{enabled:three.enabled,lastAttempt:three.lastAttempt,autoEnabled:adaptive.enabled,autoAttempt:adaptive.lastAttempt,data:pack({three,comparison,adaptive,race})}}
 }
-const dashboard=({two,three,comparison,adaptive,race})=>({...summary(two),three,comparison,adaptive,race});
+export const dashboard=({two,three,comparison,adaptive,race})=>({...summary(two),three,comparison,
+ adaptive:{...adaptive,learning:report(adaptive.learning)},race});
 function failed(state,now,err){
  const safe=['stale','incomplete','invalid','unchanged','invalid-fill','invalid-sale','invalid-balance'];
  return {...state,lastAttempt:now,problem:safe.includes(err.message)?err.message:'provider',lastFills:0}
@@ -127,7 +129,7 @@ export default async function handler(req,res){
   }
   const health=s=>({scans:s.scans,enabled:s.enabled,problem:s.problem??null,nav:s.nav,trades:s.trades,positions:Object.keys(s.positions).length});
   return res.json(job?{...health(next.two),updated:next!==old,three:{...health(next.three),tested:next.three.tested},
-    adaptive:{...health(next.adaptive),tested:next.adaptive.tested,regime:next.adaptive.regime},paired:next.comparison?.points.length||0}:dashboard(next))
+    adaptive:{...health(next.adaptive),tested:next.adaptive.tested,regime:next.adaptive.regime,forecasts:next.adaptive.learning?.total,trained:next.adaptive.learning?.trained,pending:next.adaptive.learning?.pending.length},paired:next.comparison?.points.length||0}:dashboard(next))
  }catch(err){
   const code=/^storage-(\d+|access)$|^configuration$/.test(err.message)?err.message:'unavailable';
   console.error('Autopilot storage',code);

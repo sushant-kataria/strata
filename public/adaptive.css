@@ -28,3 +28,11 @@
  #cross span{font-size:10px;white-space:normal;width:147px}
 }
 @media(max-width:400px){.bookbar .switcher button{padding:7px 9px}.post .trio{display:flex;flex-direction:column}.post .trio span{display:flex;align-items:center;justify-content:space-between}.post .trio strong{margin:0}.post .trio small{font-size:13px}}
+
+.learnFacts,.learnModels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.learnFacts{margin-top:20px}.learnFacts span{display:grid;gap:5px;border-left:2px solid #4a86fa66;padding-left:14px}
+.learnFacts strong{letter-spacing:-.8px;font-size:26px;font-variant-numeric:tabular-nums}
+.learnModels{grid-template-columns:repeat(3,minmax(0,1fr))}
+.learnModels .detail{font-size:14px}.learnModels p,.lesson p{font-size:14px}
+@media(max-width:900px){.learnModels{grid-template-columns:1fr}.learnFacts{grid-template-columns:repeat(2,minmax(0,1fr))}.learnFacts strong{font-size:21px}.learnFacts small{font-size:12px}.learnFacts span{padding-left:9px}}
+
