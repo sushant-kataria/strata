@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let frame,s=null,view='overview',filter='',sort='score',offline=false,loading=false,epoch=0;
+let frame,s=null,view=({'activity':'activity','scanner':'scanner','holdings':'holdings','rules':'rules'})[new URLSearchParams(location.search).get('view')]||'overview',filter='',sort='score',offline=false,loading=false,epoch=0;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dollars=(n,d=2)=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d});
 const price=n=>dollars(n,n>=1?2:Math.min(12,Math.max(4,3-Math.floor(Math.log10(n)))));
@@ -74,12 +74,12 @@ function render(){
  $('banner').textContent=message;$('banner').hidden=!message;
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
  const stats='<section class="card in"><h2>Performance</h2>'+detail('Price change before costs',delta(s.nav-100000+s.fees,false))+detail('Realized P&L',delta(s.realized,false))+detail('Open P&L',delta(s.nav-100000-s.realized,false))+detail('Estimated trading costs',dollars(s.fees))+detail('Worst drawdown',delta(100*s.drawdown))+detail('Bitcoin since launch',delta((s.btcReturn||0)*100))+'</section>';
- $('body').innerHTML=view==='overview'?hero()+climate()+'<div class="grid gap">'+positions()+events()+'</div>':view==='holdings'?'<div class="grid">'+positions(true)+'<div class="stack"><div class="card in">'+allocation()+'</div>'+stats+'</div></div>':view==='activity'?'<div class="grid">'+events(true)+stats+'</div>':view==='scanner'?scanner():strategy();
+ $('body').innerHTML=view==='overview'?hero()+liveCard()+auditList()+climate()+'<div class="grid gap">'+positions()+events()+'</div>':view==='holdings'?'<div class="grid">'+positions(true)+'<div class="stack"><div class="card in">'+allocation()+'</div>'+stats+'</div></div>':view==='activity'?liveCard()+'<div class="grid gap">'+events(true)+stats+'</div>'+auditList():view==='scanner'?(s.v===3?auditList():'')+scanner():strategy();
  if(view==='overview'&&$('method')){$('method').onclick=explain;common.bindChart?.()}
  if(view==='scanner'){
   $('sort').value=sort;$('sort').onchange=e=>{sort=e.target.value;rows()};$('filter').oninput=e=>{filter=e.target.value;rows()};rows()
  }
- wave()
+ wave();startPlot()
 }
 function wave(){
  cancelAnimationFrame(frame);let el=$('wave');if(!el)return;
@@ -109,17 +109,20 @@ function asset(id){
  if(!p&&!c)return;
  let b='';
  if(p)b=detail('Position value',dollars(p.qty*p.price))+detail('Units',p.qty.toLocaleString('en-US',{maximumFractionDigits:6}))+detail('Entry after costs',price(p.entry))+detail('Open P&L',delta(p.qty*p.price-p.paid,false))+detail('Last marked',stamp(p.marked));
+ if(p&&s.v===2)b+=detail('Peak since entry',livePrice(p.high))+detail('8% stop',livePrice(p.entry*.92))+detail('10% trailing level',livePrice(p.high*.9))+detail('Current score',c?.score??'—')+'<p class="space">Checked at each 10-minute scan. Leaving the top 100 also triggers an exit when a price is available.</p>';
  if(p?.stop)b+=detail('Trailing stop',price(p.stop))+detail('Partial exit',p.trimmed?'Completed':price(p.target));
  if(c)b+=detail('Market cap rank','#'+c.rank)+detail('USD price',price(c.price))+detail('1h / 24h / 7d',delta(c.h)+' · '+delta(c.d)+' · '+delta(c.w))+detail('24h volume','$'+compact(c.vol))+detail('Entry score',c.score==null?'Filtered':c.score+' / 100')+(c.edge!=null?detail('Average 1h move in 25 matches',delta(c.edge)):'')+'<div class="box"><p>'+esc(c.reason||'Passed the entry filters. Cash, position limits, cooldowns and the Bitcoin risk filter can still block a buy.')+'</p></div>';
  if(c?.signal){
   const a=c.signal;
   b+=detail('Kraken · 15m close',stamp(a.asOf))+detail('Setup',esc(a.setup))+detail('EMA 12 above EMA 26',a.bullish?'Yes':'No')+detail('RSI · 14',a.rsi)+detail('MACD histogram / price',a.macd+'%')+detail('Bollinger distance',a.z+' σ')+detail('ATR / price',a.atr+'%')+detail('Training cases',a.cases)+detail('Ridge · 1h',delta(a.ridge))+detail('Nearest 20 · 1h',delta(a.knn))+detail('Estimated after costs',delta(a.net))+detail('Walk-forward forecasts',a.checks)+detail('Mean after costs',delta(a.mean));
  }
+ if(c?.signal?.gates)b+='<div class="box">'+c.signal.gates.map((reason,i)=>'<p><b>'+['Trend and trigger','Model agreement','Cost threshold','Historical check'][i]+'</b> · '+esc(reason||'Passed')+'</p>').join('')+(s.entryBlock?'<p>Account · '+esc(s.entryBlock)+'</p>':'')+'</div>';
+ b+='<div class="space">'+chartJump((p||c).symbol)+'</div>';
  sheet((p||c).name+' · '+(p||c).symbol,b)
 }
 function trade(i){
  const e=s.events[i];
- sheet(e.side+' '+e.symbol,detail('Simulated at',stamp(e.time))+detail('Quantity',e.qty.toLocaleString('en-US',{maximumFractionDigits:6}))+detail('Simulated price',price(e.price))+detail('Amount',dollars(e.value))+detail('Cost included',dollars(e.impact))+(e.pnl!=null?detail('Realized P&L',delta(e.pnl,false)):'')+'<div class="box"><h3>Decision</h3><p>'+esc(e.why)+'</p></div>')
+ sheet(e.side+' '+e.symbol,detail('Simulated at',stamp(e.time))+detail('Quantity',e.qty.toLocaleString('en-US',{maximumFractionDigits:6}))+detail('Simulated price',livePrice(e.price))+detail('Amount',dollars(e.value))+detail('Cost included',dollars(e.impact))+(e.pnl!=null?detail('Realized P&L',delta(e.pnl,false)):'')+'<div class="box"><h3>Decision</h3><p>'+esc(e.why)+'</p></div><div class="space">'+chartJump(e.symbol)+'</div>')
 }
 async function refresh(){
  if(loading||$('modal').open)return;
@@ -161,10 +164,10 @@ document.addEventListener('click',e=>{
  const x=button.dataset;
  if(x.book&&books){
   selected=Number(x.book);s=choose();filter='';sort='score';
-  history.replaceState(null,'','?version='+selected);
+  symbolChoice='';windowChoice='All';reviewWindow='Latest';updateLocation();
   if(!x.view)render()
  }
- if(x.view){view=x.view;render();window.scrollTo(0,0)}
+ if(x.view&&books){view=x.view;updateLocation();render();window.scrollTo(0,0)}
  if(x.asset)asset(x.asset);
  if(x.event!=null)trade(+x.event)
 });

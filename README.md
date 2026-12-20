@@ -40,3 +40,9 @@ Use Node 22 or later. Run `node --test` for deterministic simulations, or use `n
 For personal US quotes configure APCA_API_KEY_ID, APCA_API_SECRET_KEY and STRATA_ACCESS_CODE as private Vercel environment variables, then redeploy. Only use Alpaca paper credentials. Send the access code only to your own private deployment. Never place broker credentials in the browser or commit local settings. A personal IEX feed is not a consolidated quote feed. Obtain appropriate data permissions and access controls before wider release.
 
 See [the product plan](PLAN.md) for the validation and rollout roadmap.
+
+### Live prices and decision history
+
+- Open Trades for the live Kraken USD chart. Select a symbol or follow a fill from the ledger. Buy and Sell badges are positioned by stored fill time and simulated price. They include the 0.25% cost adjustment and can sit away from Kraken because the simulator uses CoinLore. Chart intervals include the current unfinished bar for display only. Trade evaluation uses completed bars.
+- A browser subscribes to Kraken's public trade stream for the selected pair. If the stream is unavailable, the chart requests cached public price bars every 20 seconds. The backend paper strategy still runs on its scheduled snapshots, with dashboard refreshes every minute. Unsupported pairs can still display fill records. The chart does not submit orders.
+- Under AI 3.0, the scanner sorts finalists by four checks passed and then by net forecast. It lists portfolio-wide blocks separately. The 24H view retains one best observable candidate per scan from the review release onward, grouped by coin. The 2.0 dashboard explains scheduled exits and shows the effective price thresholds.

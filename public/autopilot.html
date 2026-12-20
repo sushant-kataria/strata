@@ -7,7 +7,8 @@
 <meta name="description" content="Compare two virtual crypto portfolios against Bitcoin across the top 100 coins. Every decision is recorded with its reason.">
 <link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/autopilot.css?v=3">
+<link rel="stylesheet" href="/autopilot.css?v=4">
+<link rel="stylesheet" href="/live.css">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -16,7 +17,7 @@
   <button data-view="overview" class="on">Overview</button>
   <button data-view="holdings">Holdings</button>
   <button data-view="scanner">Scanner</button>
-  <button data-view="activity">Activity</button>
+  <button data-view="activity">Trades</button>
   <button data-view="rules">Strategy</button>
  </nav>
  <div class="row"><a href="/" class="pill">US stocks</a><button id="theme" class="icon" aria-label="Switch color theme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 14A9 9 0 0 1 10 3 9 9 0 1 0 21 14Z"/></svg></button></div>
@@ -31,5 +32,6 @@
 </main>
 <dialog id="modal"><div class="between top"><h2 id="modal-title"></h2><button id="close" class="icon" aria-label="Close">✕</button></div><div class="modal" id="modal-body"></div></dialog>
 <script src="/comparison.js?v=3"></script>
-<script src="/autopilot.js?v=3"></script>
+<script src="/live.js"></script>
+<script src="/autopilot.js?v=4"></script>
 </body></html>
